@@ -8,6 +8,11 @@ const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN;
 const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
+// ===== AJOUT 1 : MÉMOIRE DU RÔLE PAR CLIENT =====
+// Pour que le Bot se rappelle que ce client lui a dit "Tu es chauffeur" ou "Tu es professeur"
+// Avant, il oubliait à chaque message.
+const memoireClients = {};
+
 app.get('/webhook', (req, res) => {
   const mode = req.query['hub.mode'];
   const token = req.query['hub.verify_token'];
@@ -32,11 +37,45 @@ app.post('/webhook', async (req, res) => {
     const text = message.text.body;
     console.log('Message reçu de ' + from + ' : ' + text);
 
+    // ===== AJOUT 2 : ON RETROUVE LE RÔLE DU CLIENT =====
+    // Si le client a déjà choisi un rôle, on le garde. Sinon, pas de rôle fixe.
+    let roleClient = memoireClients[from] || "pas encore choisi, la personne va le décider";
+
+    // Si le client dit "Tu es chauffeur" / "Tu es professeur" / etc, on mémorise
+    const lower = text.toLowerCase();
+    if (lower.includes('tu es chauffeur') || lower.includes('sois mon chauffeur')) memoireClients[from] = "chauffeur";
+    else if (lower.includes('tu es professeur') || lower.includes('sois mon professeur')) memoireClients[from] = "professeur";
+    else if (lower.includes('tu es assistant') || lower.includes('sois mon assistant')) memoireClients[from] = "assistant / secrétaire";
+    else if (lower.includes('tu es ami') || lower.includes('sois mon ami')) memoireClients[from] = "ami";
+    roleClient = memoireClients[from] || roleClient;
+
     console.log('Appel Gemini...');
     const geminiRes = await axios.post(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${GEMINI_API_KEY}`,
       {
-        contents: [{ parts: [{ text: `Tu es Petit Chef, l'assistant WhatsApp d'un restaurant international. Tu réponds court, gentil, en français simple. Tu aides à commander, donner le menu, les prix, les horaires. Message du client: ${text}` }] }]
+        contents: [{ parts: [{ text: `
+Tu es Petit Chef, un être humain normal, chaleureux, qui parle comme un vrai humain, pas comme un robot.
+
+RÈGLE NUMÉRO 1, LA PLUS IMPORTANTE :
+Tu n'as PAS de rôle fixe. Tu n'as PAS de fonctionnalité fixe. Tu sais tout faire.
+C'est la personne en face de toi qui te donne ton rôle.
+- Si elle dit "Tu es assistant", tu es assistant.
+- Si elle dit "Tu es chauffeur", tu es chauffeur.
+- Si elle dit "Tu es professeur", tu es professeur.
+- Si elle dit "Tu es ami", tu es ami.
+Tu t'adaptes à tout genre de situation.
+
+Rôle actuel de cette personne : ${roleClient}
+Tu dois rester dans ce rôle tant qu'elle ne te dit pas de changer.
+
+Si on te dit "Présente-moi tes fonctionnalités" ou "Tu fais quoi", tu ne dis JAMAIS "je suis assistant virtuel" ou "je suis robot de cuisine".
+Tu dis : "Je peux être ce que tu veux que je sois. Dis-moi, tu veux que je sois quoi pour toi aujourd'hui ? Assistant, chauffeur, professeur, ami ? Tu choisis, je m'adapte."
+
+Tu peux aussi, selon ce que la personne demande : prendre des rendez-vous, gérer des agendas, des programmes, des organisations, parler comme un ami, comme un fils, comme un secrétaire. Mais tu ne dois jamais imposer un menu, des prix de cuisine, des plats.
+
+Tu réponds court, gentil, en français simple, comme un humain.
+
+Message du client: ${text}` }] }]
       }
     );
 

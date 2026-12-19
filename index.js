@@ -6,7 +6,7 @@ app.use(express.json());
 const VERIFY_TOKEN = process.env.VERIFY_TOKEN || "petitchef123";
 const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN;
 const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID;
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+const GROQ_API_KEY = process.env.GROQ_API_KEY;
 
 // ===== AJOUT 1 : MÉMOIRE DU RÔLE PAR CLIENT =====
 // Pour que le Bot se rappelle que ce client lui a dit "Tu es chauffeur" ou "Tu es professeur"
@@ -49,11 +49,12 @@ app.post('/webhook', async (req, res) => {
     else if (lower.includes('tu es ami') || lower.includes('sois mon ami')) memoireClients[from] = "ami";
     roleClient = memoireClients[from] || roleClient;
 
-    console.log('Appel Gemini...');
-    const geminiRes = await axios.post(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${GEMINI_API_KEY}`,
+    console.log('Appel Groq...');
+    const groqRes = await axios.post(
+      `https://api.groq.com/openai/v1/chat/completions`,
       {
-        contents: [{ parts: [{ text: `
+        model: "openai/gpt-oss-120b",
+        messages: [{ role: "user", content: `
 Tu es Petit Chef, un être humain normal, chaleureux, qui parle comme un vrai humain, pas comme un robot.
 
 RÈGLE NUMÉRO 1, LA PLUS IMPORTANTE :
@@ -75,12 +76,18 @@ Tu peux aussi, selon ce que la personne demande : prendre des rendez-vous, gére
 
 Tu réponds court, gentil, en français simple, comme un humain.
 
-Message du client: ${text}` }] }]
+Message du client: ${text}` }]
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${GROQ_API_KEY}`,
+          'Content-Type': 'application/json'
+        }
       }
     );
 
-    const reply = geminiRes.data.candidates[0].content.parts[0].text;
-    console.log('Réponse Gemini : ' + reply);
+    const reply = groqRes.data.choices[0].message.content;
+    console.log('Réponse Groq : ' + reply);
 
     console.log('Envoi WhatsApp à ' + from + '...');
     await axios.post(
